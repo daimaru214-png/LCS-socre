@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>LCC Score System</title>
+<style>
+/* 基本デザイン */
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system, sans-serif;background:#f2f2f7;color:#1c1c1e;line-height:1.6;padding-bottom:40px}
+
+/* 【最上段】追従型スコア欄 */
+.dsh{
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(255,255,255,0.95);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid #d1d1d6;
+    padding: 15px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+}
+.pb{height:6px;background:#e5e5ea;border-radius:3px;margin-bottom:8px;overflow:hidden}
+.pf{height:100%;background:#007aff;width:0%;transition:width 0.3s}
+.pt{font-size:12px;color:#8e8e93;text-align:center;margin-bottom:10px}
+.sg{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.sc{background:#f2f2f7;border-radius:8px;padding:8px 2px;text-align:center;border:1px solid transparent}
+.sc.top{background:#fff2f2;border-color:#ff3b30}
+.sc .lb{font-size:9px;font-weight:bold;color:#666;margin-bottom:2px}
+.sc .sv{font-size:18px;font-weight:bold;color:#1c1c1e}
+.sc .rk{font-size:8px;color:#ff3b30;font-weight:bold;min-height:10px}
+
+/* 質問エリア */
+.ctn{max-width:600px;margin:0 auto;padding:16px}
+.qc{background:#fff;border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,0.1)}
+.qt{font-size:17px;font-weight:bold;margin-bottom:12px;display:block}
+.qnt{font-size:13px;color:#8e8e93;margin-bottom:12px}
+.opts{display:grid;gap:8px}
+.ob{
+    width:100%;padding:14px;border:none;border-radius:10px;
+    background:#f2f2f7;font-size:16px;text-align:left;
+    transition:0.2s;cursor:pointer;-webkit-appearance:none;
+}
+.ob.sel{background:#007aff;color:#fff;font-weight:bold}
+.ob .hn{display:block;font-size:12px;opacity:0.8;margin-top:2px}
+
+/* 【最下段】診断結果エリア */
+.ap{background:#fff;border-radius:12px;padding:20px;margin-top:20px;display:none}
+.ap.show{display:block}
+.res-box{padding:15px;border-radius:10px;text-align:center;font-weight:bold;margin-bottom:15px}
+.res-box.blue{background:#e1f5fe;color:#01579b}
+.res-box.orange{background:#fff3e0;color:#e65100}
+.disc-msg{background:#fff9c4;padding:10px;border-radius:8px;font-size:13px;margin-bottom:15px;border:1px solid #fff176}
+.act-item{display:flex;align-items:flex-start;margin-bottom:8px;font-size:14px}
+.tg{
+    font-size:10px;font-weight:bold;padding:2px 6px;border-radius:4px;
+    margin-right:8px;margin-top:2px;white-space:nowrap;
+}
+.t-所見{background:#e8f5e9;color:#2e7d32}
+.t-画像{background:#e3f2fd;color:#1565c0}
+.t-確認{background:#f3e5f5;color:#7b1fa2}
+.t-重要{background:#ffebee;color:#c62828}
+
+.rb{width:100%;padding:16px;background:none;border:none;color:#ff3b30;font-size:16px;margin-top:20px;cursor:pointer}
+</style>
+</head>
+<body>
+
+<div class="dsh">
+    <div class="pb"><div class="pf" id="pf"></div></div>
+    <div class="pt" id="pt">回答済み: 0 / 13</div>
+    <div class="sg" id="score-grid">
+        </div>
+</div>
+
+<div class="ctn">
+    <div id="qs"></div>
+    
+    <div class="ap" id="ap">
+        <div id="res-summary" class="res-box"></div>
+        <div id="disc-area"></div>
+        <div style="font-weight:bold;margin-bottom:10px;font-size:14px">推奨アクション</div>
+        <div id="ac"></div>
+    </div>
+    
+    <button class="rb" onclick="reset()">すべての回答をやり直す</button>
+</div>
+
+<script>
+const Q=[
+    {id:'q1',text:'年齢を教えてください',m:false,opts:[{l:'50歳未満',s:[0,2,2,1,0]},{l:'50歳以上',s:[2,0,0,0,1]}]},
+    {id:'q2',text:'前かがみになると、症状はどうなりますか？',m:false,opts:[{l:'楽になる',h:'靴を履くときなど',s:[3,-1,-1,0,2]},{l:'辛くなる',h:'痛みやしびれが強まる',s:[-2,2,2,0,-1]},{l:'変わらない',s:[0,0,0,1,0]}]},
+    {id:'q3',text:'歩いていると、症状はどうなりますか？',m:false,opts:[{l:'歩くと悪くなる',h:'だんだん辛くなる',s:[3,0,0,-1,1]},{l:'歩くと楽になる',h:'動いている方が楽',s:[-1,0,0,3,0]},{l:'変わらない',s:[0,0,0,0,0]}]},
+    {id:'q4',text:'長い時間座っていると辛いですか？',m:false,opts:[{l:'はい、座ると辛い',s:[-1,1,1,3,0]},{l:'いいえ、大丈夫',s:[1,0,0,-1,0]}]},
+    {id:'q5',text:'休むと楽になりますか？',m:false,opts:[{l:'はい、楽になる',s:[2,0,0,0,1]},{l:'いいえ、変わらない',s:[-1,0,0,1,0]}]},
+    {id:'q6',text:'寝ている時の症状はどうですか？',m:false,opts:[{l:'楽・痛くない',s:[1,0,0,2,1]},{l:'寝ていても痛い',s:[0,2,2,-1,0]}]},
+    {id:'q7',text:'咳やくしゃみで響きますか？',m:false,opts:[{l:'はい、響く',s:[-1,2,3,0,0]},{l:'いいえ、響かない',s:[1,-1,-1,0,1]}]},
+    {id:'q8',text:'自転車に乗っている時は？',m:false,opts:[{l:'自転車は楽',s:[3,0,0,0,1]},{l:'自転車も辛い',s:[-1,1,1,1,0]},{l:'乗らない',s:[0,0,0,0,0]}]},
+    {id:'q9',text:'症状の感じ方',m:false,opts:[{l:'しびれ・ビリビリ',s:[2,2,2,1,-1]},{l:'重だるい・鈍痛',s:[0,-1,-1,0,2]},{l:'症状なし',s:[-1,-1,-1,0,0]}]},
+    {id:'q10',text:'場所（複数回答可）',m:true,opts:[{l:'腿の前〜膝',s:[0,3,0,0,0]},{l:'腿の裏',s:[1,0,2,1,0]},{l:'ふくらはぎ・すね',s:[1,0,2,0,0]},{l:'足先・足裏',s:[0,0,2,0,0]},{l:'おしりのみ',s:[-1,-1,-1,1,2]}]},
+    {id:'q11',text:'温めるとどうなりますか？',m:false,opts:[{l:'楽になる',s:[0,0,0,2,1]},{l:'変わらない',s:[0,0,0,0,0]},{l:'悪くなる',s:[0,0,0,-1,0]}]},
+    {id:'q12',text:'ひねったり、反らしたりすると？',m:false,opts:[{l:'はい、痛い',s:[1,0,0,0,3]},{l:'いいえ',s:[0,0,0,0,-1]},{l:'前屈の方が痛い',s:[0,1,1,0,-1]}]},
+    {id:'q13',text:'朝のこわばりはありますか？',m:false,opts:[{l:'はい、動くと楽',s:[0,0,0,0,3]},{l:'特になし',s:[0,0,0,0,0]},{l:'夕方の方が辛い',s:[0,1,1,0,-1]}]}
+];
+
+const NM=['LSS','LDH上位','LDH下位','梨状筋','椎間関節'];
+const A={
+    0:[{t:'所見',x:"Kemp's test, 神経学的検査(L4-S1)"},{t:'画像',x:'腰椎MRI(外側陥凹・椎間孔)'}],
+    1:[{t:'所見',x:'FNS(大腿神経伸展テスト), 反射精査'},{t:'画像',x:'腰椎MRI(L2/3, L3/4)'}],
+    2:[{t:'所見',x:'SLR, 反射, 足部筋力精査'},{t:'画像',x:'腰椎MRI(L4/5, L5/S1)'}],
+    3:[{t:'所見',x:'Freiberg/Pace test, 梨状筋圧痛'},{t:'確認',x:'超音波ガイド下注射を検討'}],
+    4:[{t:'所見',x:'椎間関節部圧痛、後屈回旋痛'},{t:'画像',x:'MRI/CTでの変性・肥大確認'}],
+    low:[{t:'重要',x:'典型的な腰椎疾患に合致しません'},{t:'所見',x:'股関節(内旋制限)や仙腸関節を精査'}]
+};
+
+let st={};
+
+function render(){
+    const scGrid = document.getElementById('score-grid');
+    scGrid.innerHTML = NM.map((n,i)=>`<div class="sc" id="sc-${i}"><div class="lb">${n}</div><div class="sv" id="sv-${i}">0</div><div class="rk" id="rk-${i}"></div></div>`).join('');
+    
+    const qs = document.getElementById('qs');
+    qs.innerHTML = Q.map((q,idx)=>`
+        <div class="qc">
+            <span class="qt">${idx+1}. ${q.text}</span>
+            ${q.m?'<div class="qnt">複数回答可</div>':''}
+            <div class="opts">
+                ${q.opts.map((o,oidx)=>`<button class="ob" id="btn-${q.id}-${oidx}" onclick="sel('${q.id}',${oidx},${q.m})">${o.l}${o.h?`<span class="hn">${o.h}</span>`:''}</button>`).join('')}
+            </div>
+        </div>
+    `).join('');
+}
+
+function sel(qid,oid,m){
+    if(m){
+        if(!st[qid]) st[qid] = new Set();
+        st[qid].has(oid) ? st[qid].delete(oid) : st[qid].add(oid);
+    } else {
+        st[qid] = [oid];
+    }
+    updateUI();
+}
+
+function updateUI(){
+    let sc = [0,0,0,0,0], ansCount = 0;
+    Q.forEach(q=>{
+        const selections = st[q.id];
+        if(selections && selections.length !== 0 || (selections instanceof Set && selections.size > 0)){
+            ansCount++;
+            const sArray = Array.from(selections);
+            sArray.forEach(oid => q.opts[oid].s.forEach((v,i)=>sc[i]+=v));
+        }
+        q.opts.forEach((o,oid)=>{
+            const btn = document.getElementById(`btn-${q.id}-${oid}`);
+            const isSel = st[q.id] && (st[q.id] instanceof Set ? st[q.id].has(oid) : st[q.id][0] === oid);
+            btn.className = isSel ? 'ob sel' : 'ob';
+        });
+    });
+
+    document.getElementById('pf').style.width = (ansCount/Q.length*100)+'%';
+    document.getElementById('pt').textContent = `回答済み: ${ansCount} / ${Q.length}`;
+
+    const maxVal = Math.max(...sc);
+    const topIndices = sc.map((v,i)=>v===maxVal && v>0 ? i : -1).filter(i=>i!==-1);
+
+    for(let i=0; i<5; i++){
+        document.getElementById(`sv-${i}`).textContent = (sc[i]>0?'+':'')+sc[i];
+        const card = document.getElementById(`sc-${i}`);
+        const rk = document.getElementById(`rk-${i}`);
+        if(ansCount >= 3 && topIndices.includes(i)){
+            card.classList.add('top'); rk.textContent = '第1候補';
+        } else {
+            card.classList.remove('top'); rk.textContent = '';
+        }
+    }
+
+    const ap = document.getElementById('ap');
+    if(ansCount >= 5){
+        ap.classList.add('show');
+        const summary = document.getElementById('res-summary');
+        const actions = document.getElementById('ac');
+        const discArea = document.getElementById('disc-area');
+        
+        const ldhHigh = sc[1]>=5 || sc[2]>=5;
+        const noNumb = st['q9'] && (st['q9'][0]===1 || st['q9'][0]===2);
+        discArea.innerHTML = (ldhHigh && noNumb) ? `<div class="disc-msg">💡 LDH高値ですがしびれなし → 椎間板性疼痛(discogenic pain)の可能性あり。</div>` : '';
+
+        if(maxVal < 5){
+            summary.className = "res-box orange"; summary.textContent = "全疾患のスコアが低めです";
+            renderActions(A.low);
+        } else if(topIndices.length > 1){
+            summary.className = "res-box orange"; summary.textContent = "複数疾患が拮抗しています";
+            actions.innerHTML = "拮抗する疾患を個別に評価してください";
+        } else {
+            summary.className = "res-box blue"; summary.textContent = `第1候補: ${NM[topIndices[0]]}`;
+            renderActions(A[topIndices[0]]);
+        }
+    } else {
+        ap.classList.remove('show');
+    }
+}
+
+function renderActions(arr){
+    document.getElementById('ac').innerHTML = arr.map(a=>`<div class="act-item"><span class="tg t-${a.t}">${a.t}</span>${a.x}</div>`).join('');
+}
+
+function reset(){ st={}; updateUI(); window.scrollTo({top:0,behavior:'smooth'}); }
+render();
+</script>
+</body>
+</html>
